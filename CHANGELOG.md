@@ -7,7 +7,7 @@
 > `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, and `Security`, and
 > write each as a user-visible statement rather than a commit subject.
 
-## [Unreleased]
+## [0.1.3] - 2026-11-30
 
 ### Added
 
@@ -37,4 +37,4 @@
 
 - The savings bar, and the width/presentation diagnostic line in the panel.
 
-[Unreleased]: https://github.com/pngdeity/opencode-rtk/compare/v0.1.0...HEAD
+[0.1.3]: https://github.com/pngdeity/opencode-rtk/compare/v0.1.2...v0.1.3
