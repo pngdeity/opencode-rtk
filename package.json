@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@pngdeity/opencode-rtk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": false,
   "description": "OpenCode V2 plugin that delegates shell command rewriting to rtk for token savings",
   "keywords": [
