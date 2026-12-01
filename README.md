@@ -50,12 +50,19 @@ an existing install is unchanged until it asks:
 | `surfaces` | `footer`, `sidebar`, `pane`, `all` | none |
 | `scopes` | `session` (rtk `-p`), `global`, `all` | `session` |
 
-- **`footer`** — one fixed-width line in `prompt.footer.status`, padded so a
-  count crossing a digit boundary does not reflow its neighbours.
-- **`sidebar`** — a `sidebar.content` block: totals, then the savings bar.
+- **`footer`** — one variable-width line in `prompt.footer.status`, sharing the
+  slot with the context readout: `rtk project -65.3K`, plus ` stale 1m` when the
+  reading is old. No nouns the neighbour already supplies, and no field padding,
+  which is what makes it short enough not to crowd that line.
+- **`sidebar`** — a `sidebar.content` block in two lines per scope: the label,
+  then `65.3K saved (42%) · 716 cmds`. There is no savings bar: a ratio is not a
+  capacity tank, and a second gauge at another width beside the context meter
+  read as competing with it.
 - **`pane`** — a `session.panel` contribution named `rtk.gain`, opened from the
-  command palette or `/rtk`. The pane adds the daily sparkline, rtk's own time
-  cost, and rtk's count of excluded oversized commands.
+  command palette or `/rtk`. The pane carries the detail the sidebar drops: the
+  scopes side by side with input, output and rtk's own time cost, rtk's count of
+  excluded oversized commands, and a dated table of the last days — commands and
+  input → output, which is the shape a sparkline cannot state.
 
 `session` reads the project's rewrites and is labelled `project`; `global` reads
 every rewrite on the machine and is labelled `all`. They are never summed into
@@ -68,7 +75,8 @@ savings, which is the only thing `rtk gain` measures.
 
 Sibling modules (`src/gain.ts`, `src/view.ts`, `src/theme.ts`) are pure and
 `src/read.ts` is the only one that spawns a process. Only `tui.tsx` may import a
-bare specifier: OpenCode resolves each file's imports independently.
+bare specifier; the siblings import only each other so they stay unit-testable
+without a TUI runtime.
 
 ## Installation on a machine that pins a resolver
 

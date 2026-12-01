@@ -5,11 +5,9 @@
 // `view.ts`, `theme.ts`); this file owns only effects: one poll, one signal, and
 // the slot and keymap registrations.
 //
-// Loader constraint: OpenCode resolves each file's imports independently and
-// only the ENTRY file's bare imports are resolvable. Everything imported here is
-// either a bare specifier (resolved by the host) or a sibling importing nothing
-// but its own pure peers or `node:*`. Importing `solid-js` from a sibling fails
-// with "Cannot find package 'solid-js' imported from …".
+// The siblings import nothing but their own pure peers, so they run and are
+// tested without a TUI runtime; this file alone reaches a bare specifier, which
+// the host resolves.
 //
 // Surfaces are opt-in and passed as plugin options, per the documented CLI
 // plugin contract:
@@ -28,6 +26,8 @@ import { readGain } from "./src/read";
 import type { Role, ThemeTokens } from "./src/theme";
 import { rateRole, roleColor } from "./src/theme";
 import {
+  DAY_ROWS,
+  dayRows,
   detailRows,
   footerText,
   formatAge,
@@ -35,13 +35,10 @@ import {
   PANEL_NAME,
   parseSurfaces,
   type ReadResult,
-  SPARK_DAYS,
-  savingsBar,
-  savingsPct,
   type Scope,
+  savingsPct,
   scopeLabel,
-  sparkline,
-  totalsRows,
+  sidebarLines,
 } from "./src/view";
 
 const POLL_MS = 30_000;
@@ -132,14 +129,14 @@ export default Plugin.define({
       return result && result.kind !== "ok" ? result.detail : "";
     };
 
-    const rows = (scope: Scope) => {
+    const lines = (scope: Scope) => {
       const value = reading(scope);
-      return value ? totalsRows(value.gain.total) : [];
+      return value ? sidebarLines(value, now()) : undefined;
     };
 
-    const bar = (scope: Scope) => {
+    const days = (scope: Scope) => {
       const value = reading(scope);
-      return value ? savingsBar(savingsPct(value.gain.total)) : "";
+      return value ? dayRows(value.gain.daily) : [];
     };
 
     const details = (scope: Scope) => {
@@ -156,9 +153,7 @@ export default Plugin.define({
       const current = reading(scope);
       if (current) return footerText(current, now());
       const problem = failure(scope);
-      return problem
-        ? `rtk ${scopeLabel(scope)} · ${problem}`
-        : `rtk ${scopeLabel(scope)} · reading…`;
+      return problem ? `rtk ${scopeLabel(scope)} ${problem}` : `rtk ${scopeLabel(scope)} reading…`;
     };
 
     const footerRole = (scope: Scope): Role => {
@@ -186,33 +181,25 @@ export default Plugin.define({
     if (surfaces.has("sidebar")) {
       ctx.ui.slot({
         append: "sidebar.content",
-        render: () => {
-          return (
-            <box flexDirection="column" minWidth={0}>
-              {scopes.map((scope) => (
-                <box flexDirection="column" minWidth={0}>
-                  <text fg={tone(ctx.theme, "muted")}>
-                    {reading(scope)
-                      ? `rtk ${scopeLabel(scope)} · ${age(scope)} ago`
-                      : `rtk ${scopeLabel(scope)} · reading…`}
+        render: () => (
+          <box flexDirection="column" minWidth={0}>
+            {scopes.map((scope) => (
+              <box flexDirection="column" minWidth={0}>
+                <text fg={tone(ctx.theme, "text")}>
+                  <b>{lines(scope)?.headline ?? "RTK"}</b>
+                </text>
+                <Show when={failure(scope)}>
+                  <text fg={tone(ctx.theme, "bad")} wrapMode="word">
+                    {failure(scope)}
                   </text>
-                  <Show when={failure(scope)}>
-                    <text fg={tone(ctx.theme, "bad")}>{failure(scope)}</text>
-                  </Show>
-                  {rows(scope).map((row) => (
-                    <box flexDirection="row" minWidth={0}>
-                      <text fg={tone(ctx.theme, "muted")}>{row.label.padEnd(9)}</text>
-                      <text fg={tone(ctx.theme, "text")}>{row.value.padStart(row.width)}</text>
-                    </box>
-                  ))}
-                  <Show when={bar(scope)}>
-                    <text fg={tone(ctx.theme, "text")}>{bar(scope)}</text>
-                  </Show>
-                </box>
-              ))}
-            </box>
-          );
-        },
+                </Show>
+                <text fg={tone(ctx.theme, "muted")} wrapMode="word">
+                  {lines(scope)?.body ?? "reading…"}
+                </text>
+              </box>
+            ))}
+          </box>
+        ),
       });
     }
 
@@ -223,11 +210,6 @@ export default Plugin.define({
       onMount(() => {
         void refresh();
       });
-
-      const spark = () => {
-        const current = reading(scopes[0] as Scope);
-        return current ? sparkline(current.gain.daily, SPARK_DAYS) : { kind: "insufficient" };
-      };
 
       return (
         <box flexDirection="column" minWidth={0}>
@@ -247,9 +229,15 @@ export default Plugin.define({
               ))}
             </box>
           ))}
-          <Show when={spark().kind === "ok"}>
-            <text fg={panelTone("subtle")}>{`last ${SPARK_DAYS} days`}</text>
-            <text fg={panelTone("text")}>{(spark() as { cells: string }).cells}</text>
+          <Show when={days(scopes[0] as Scope).length > 0}>
+            <text fg={panelTone("subtle")}>{`last ${DAY_ROWS} days`}</text>
+            {days(scopes[0] as Scope).map((day) => (
+              <box flexDirection="row" gap={2} minWidth={0}>
+                <text fg={panelTone("muted")}>{day.date}</text>
+                <text fg={panelTone("muted")}>{day.commands}</text>
+                <text fg={panelTone("text")}>{day.ratio}</text>
+              </box>
+            ))}
           </Show>
         </box>
       );

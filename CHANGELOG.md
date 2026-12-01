@@ -22,4 +22,19 @@
   seams (`opencode-tui.d.ts`, `opentui-jsx.d.ts`) typecheck the TUI off the
   running host.
 
+### Changed
+
+- The sidebar block is two lines per scope instead of a totals table plus a
+  20-cell bar: `65.3K saved (42%) · 716 cmds`. The bar drew a second gauge at a
+  width that did not match the context meter beside it.
+- The footer is variable width — `rtk project -65.3K` — instead of a padded
+  fixed-width line, so it shares `prompt.footer.status` with the context readout
+  without spending characters on nouns.
+- The `rtk.gain` panel shows a dated table of the last days (commands and
+  input → output) instead of an unlabelled sparkline.
+
+### Removed
+
+- The savings bar, and the width/presentation diagnostic line in the panel.
+
 [Unreleased]: https://github.com/pngdeity/opencode-rtk/compare/v0.1.0...HEAD

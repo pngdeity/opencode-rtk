@@ -7,7 +7,7 @@
 //
 // Pure: no Solid, no node builtins, no I/O.
 
-import { type Bucket, type Gain, isCoherent, savingsPct } from "./gain";
+import { type Day, type Gain, isCoherent, savingsPct } from "./gain";
 
 export type Scope = "session" | "global";
 
@@ -55,72 +55,56 @@ export function formatAge(ageMs: number): string {
   return `${Math.floor(h / 24)}d`;
 }
 
-// One line, fixed field widths: a footer that changes width reflows its
-// neighbours on every poll because a count crossed a digit boundary.
+// One line, and it shares its slot with the context readout. Variable width, no
+// field padding: the footer is not a column, so padding only makes the number
+// longer — and every noun in it is a word the neighbour already supplies.
 export function footerText(reading: Reading, now: number): string {
   const { stale, ageMs } = freshness(reading, now);
   const scope = scopeLabel(reading.scope);
   const { total } = reading.gain;
   const pct = savingsPct(total);
-  if (pct === null) return `rtk ${scope} · no rewrites yet`;
-  const saved = formatTokens(total.saved).padStart(5);
-  const ratio = `${pct.toFixed(1)}%`.padStart(6);
-  const commands = formatTokens(total.commands).padStart(5);
+  if (pct === null) return `rtk ${scope} no rewrites`;
+  const tail = stale ? ` stale ${formatAge(ageMs)}` : "";
+  return `rtk ${scope} -${formatTokens(total.saved)}${tail}`;
+}
+
+// The sidebar's two lines. The absolute figure leads, because that is the one
+// in the same currency as the token counts in the block above; the rate is a
+// health figure and rides beside it in parentheses. A scope with no rewrites
+// says so in words rather than drawing a zero.
+export type SidebarLines = { headline: string; body: string };
+
+export function sidebarLines(reading: Reading, now: number): SidebarLines {
+  const { stale, ageMs } = freshness(reading, now);
+  const label = scopeLabel(reading.scope);
   const tail = stale ? ` · stale ${formatAge(ageMs)}` : "";
-  return `rtk ${scope} · ${saved} saved ${ratio} · ${commands} cmds${tail}`;
+  const { total } = reading.gain;
+  const pct = savingsPct(total);
+  if (pct === null) {
+    return { headline: `RTK · ${label}${tail}`, body: "no rewrites yet" };
+  }
+  return {
+    headline: `RTK · ${label}${tail}`,
+    body: `${formatTokens(total.saved)} saved (${savingsPct(total)?.toFixed(0)}%) · ${formatTokens(total.commands)} cmds`,
+  };
 }
 
-// Twenty cells. The bar is a shape, not a measurement: the percentage printed
-// beside it is the measurement, and it is derived from the same integers the
-// reader can also see as counts.
-export const BAR_CELLS = 20;
+// The panel's history table. An unlabelled sparkline is decoration — a reader
+// cannot tell a good week from a quiet one — so the days are printed as the
+// figures they are: date, commands, what went in and what came out.
+export type DayRow = { date: string; commands: string; ratio: string };
 
-export function savingsBar(pct: number | null): string {
-  if (pct === null) return "";
-  const filled = Math.max(0, Math.min(BAR_CELLS, Math.round((pct / 100) * BAR_CELLS)));
-  return "▓".repeat(filled) + "░".repeat(BAR_CELLS - filled);
-}
+export const DAY_ROWS = 7;
 
-export type SparklineResult = { kind: "ok"; cells: string } | { kind: "insufficient" };
-
-export type SparkDay = { date: string; saved: number };
-
-// Eight glyphs over the last N days. An empty day keeps its slot as the lowest
-// glyph so a gap in the series stays a visible gap rather than closing up and
-// implying continuity that did not happen.
-const SPARK_GLYPHS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"] as const;
-
-export const SPARK_DAYS = 14;
-
-export function sparkline(days: SparkDay[], window = SPARK_DAYS): SparklineResult {
-  if (days.length < 2) return { kind: "insufficient" };
-  const slice = days.slice(-window);
-  const peak = slice.reduce((max, day) => Math.max(max, day.saved), 0);
-  const cells = slice
-    .map((day) => {
-      if (day.saved <= 0 || peak <= 0) return SPARK_GLYPHS[0];
-      const level = Math.ceil((day.saved / peak) * (SPARK_GLYPHS.length - 1));
-      return SPARK_GLYPHS[Math.min(SPARK_GLYPHS.length - 1, Math.max(0, level))];
-    })
-    .join("");
-  return { kind: "ok", cells };
-}
-
-export type TotalsRow = { label: string; value: string; width: number };
-
-// Right-aligned values, so the units line up down the column regardless of
-// whether a row holds "4.1M" or "981".
-export function totalsRows(bucket: Bucket): TotalsRow[] {
-  const pct = savingsPct(bucket);
-  const cells: { label: string; value: string }[] = [
-    { label: "commands", value: formatTokens(bucket.commands) },
-    { label: "input", value: formatTokens(bucket.input) },
-    { label: "output", value: formatTokens(bucket.output) },
-    { label: "saved", value: pct === null ? "—" : formatTokens(bucket.saved) },
-    { label: "rate", value: pct === null ? "—" : `${pct.toFixed(1)}%` },
-  ];
-  const width = cells.reduce((max, cell) => Math.max(max, cell.value.length), 0);
-  return cells.map((cell) => ({ ...cell, width }));
+export function dayRows(days: Day[], limit = DAY_ROWS): DayRow[] {
+  return days
+    .slice(-limit)
+    .reverse()
+    .map((day) => ({
+      date: day.date.slice(5),
+      commands: formatTokens(day.commands),
+      ratio: `${formatTokens(day.input)} → ${formatTokens(day.output)}`,
+    }));
 }
 
 export type DetailRow = { label: string; value: string };

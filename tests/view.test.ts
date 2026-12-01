@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import type { Gain, SparkDay } from "../src/gain";
 import { EMPTY_GAIN } from "../src/gain";
 import {
-  BAR_CELLS,
+  DAY_ROWS,
+  dayRows,
   detailRows,
   footerText,
   formatAge,
@@ -11,11 +12,8 @@ import {
   FRESH_MS,
   parseSurfaces,
   type Reading,
-  savingsBar,
   scopeLabel,
-  SPARK_DAYS,
-  sparkline,
-  totalsRows,
+  sidebarLines,
 } from "../src/view";
 
 function gainOf(total: Partial<Gain["total"]>, daily: SparkDay[] = []): Gain {
@@ -70,11 +68,17 @@ describe("footerText", () => {
       readingOf(gainOf({ commands: 716, input: 154937, output: 89666, saved: 65271 }), 0),
       0,
     );
-    expect(text).toBe("rtk project · 65.3K saved  42.1% ·   716 cmds");
+    expect(text).toBe("rtk project -65.3K");
   });
 
   test("over an empty history says so instead of printing 0%", () => {
-    expect(footerText(readingOf(EMPTY_GAIN, 0), 0)).toBe("rtk project · no rewrites yet");
+    expect(footerText(readingOf(EMPTY_GAIN, 0), 0)).toBe("rtk project no rewrites");
+  });
+
+  test("is variable width, so a digit boundary reflows nothing", () => {
+    const small = footerText(readingOf(gainOf({ commands: 2, input: 900, saved: 300 }), 0), 0);
+    expect(small.length).toBeLessThan(40);
+    expect(small).not.toContain("saved");
   });
 
   test("marks a stale reading with its age", () => {
@@ -82,7 +86,7 @@ describe("footerText", () => {
       readingOf(gainOf({ commands: 10, input: 1000, output: 500, saved: 500 }), 0),
       90_000,
     );
-    expect(text).toContain("stale 1m");
+    expect(text).toBe("rtk project -500 stale 1m");
   });
 
   test("names the global scope, never the session's", () => {
@@ -91,64 +95,51 @@ describe("footerText", () => {
   });
 });
 
-describe("savingsBar", () => {
-  test("fills according to the rate and keeps a constant width", () => {
-    expect(savingsBar(0)).toBe("░".repeat(BAR_CELLS));
-    expect(savingsBar(100)).toBe("▓".repeat(BAR_CELLS));
-    expect(savingsBar(50)).toHaveLength(BAR_CELLS);
-    expect(savingsBar(50)).toBe(`${"▓".repeat(10)}${"░".repeat(10)}`);
+describe("sidebarLines", () => {
+  test("the absolute figure leads and the rate rides beside it", () => {
+    const lines = sidebarLines(
+      readingOf(gainOf({ commands: 716, input: 154937, output: 89666, saved: 65271 }), 0),
+      0,
+    );
+    expect(lines).toEqual({ headline: "RTK · project", body: "65.3K saved (42%) · 716 cmds" });
   });
 
-  test("no rate draws no bar", () => {
-    expect(savingsBar(null)).toBe("");
+  test("an empty history says so in words rather than drawing a zero", () => {
+    const lines = sidebarLines(readingOf(EMPTY_GAIN, 0), 0);
+    expect(lines.body).toBe("no rewrites yet");
+  });
+
+  test("staleness is stated on the headline, not on a clock that ticks", () => {
+    const lines = sidebarLines(
+      readingOf(gainOf({ commands: 10, input: 1000, saved: 500 }), 0),
+      90_000,
+    );
+    expect(lines.headline).toBe("RTK · project · stale 1m");
   });
 });
 
-describe("sparkline", () => {
-  test("needs two days before it draws a series", () => {
-    expect(sparkline([]).kind).toBe("insufficient");
-    expect(sparkline([{ date: "2026-10-23", saved: 5 }]).kind).toBe("insufficient");
-  });
-
-  test("an empty day keeps its slot as the lowest glyph", () => {
-    const result = sparkline([
-      { date: "2026-10-23", saved: 100 },
-      { date: "2026-10-24", saved: 0 },
+describe("dayRows", () => {
+  test("the most recent days first, with the figures rather than a shape", () => {
+    const rows = dayRows([
+      { date: "2026-10-23", commands: 4, input: 1000, output: 400, saved: 600, totalMs: 0 },
+      { date: "2026-10-24", commands: 9, input: 2000, output: 1500, saved: 500, totalMs: 0 },
     ]);
-    expect(result).toEqual({ kind: "ok", cells: "█▁" });
+    expect(rows).toEqual([
+      { date: "10-24", commands: "9", ratio: "2.0K → 1.5K" },
+      { date: "10-23", commands: "4", ratio: "1.0K → 400" },
+    ]);
   });
 
-  test("windows to the most recent days", () => {
-    const days: SparkDay[] = Array.from({ length: 40 }, (_, index) => ({
-      date: `2026-09-${String(index + 1).padStart(2, "0")}`,
-      saved: index + 1,
-    }));
-    const result = sparkline(days);
-    expect(result.kind).toBe("ok");
-    if (result.kind !== "ok") return;
-    expect(result.cells).toHaveLength(SPARK_DAYS);
-  });
-});
-
-describe("totalsRows", () => {
-  test("pads values to one column width", () => {
-    const rows = totalsRows({
-      commands: 716,
-      input: 154937,
-      output: 89666,
-      saved: 65271,
+  test("keeps the panel to a bounded number of rows", () => {
+    const days = Array.from({ length: 30 }, (_, index) => ({
+      date: `2026-10-${String(index + 1).padStart(2, "0")}`,
+      commands: 1,
+      input: 10,
+      output: 5,
+      saved: 5,
       totalMs: 0,
-    });
-    expect(rows.map((row) => row.label)).toEqual(["commands", "input", "output", "saved", "rate"]);
-    const widths = new Set(rows.map((row) => row.width));
-    expect(widths.size).toBe(1);
-    expect(rows[4]?.value).toBe("42.1%");
-  });
-
-  test("an empty history shows dashes, not zeros dressed as a rate", () => {
-    const rows = totalsRows(EMPTY_GAIN.total);
-    expect(rows[3]?.value).toBe("—");
-    expect(rows[4]?.value).toBe("—");
+    }));
+    expect(dayRows(days)).toHaveLength(DAY_ROWS);
   });
 });
 
