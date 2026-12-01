@@ -139,44 +139,24 @@ restart.
 
 ## Publishing
 
-Releases reach npm only from CI. `npm stage publish` runs in
-`.github/workflows/publish.yml` on a push of a `v*` tag, using OIDC trusted
-publishing (`id-token: write`, no `NPM_TOKEN` secret). Staging is deliberate: the
-run uploads the tarball and a maintainer completes it with 2FA.
+Releases reach npm only from CI, by dispatching `.github/workflows/publish.yml`
+from `main`. The run passes biome and the tests, waits at the `npm-publish`
+environment for a reviewer to approve the deployment, and then publishes
+through OIDC trusted publishing (`id-token: write`, no `NPM_TOKEN` secret).
+Attestation is generated automatically; the workflow passes no provenance flag.
 
-**One-time setup, per package.** Before the first tag-driven release, register
-the workflow as a trusted publisher (needs browser 2FA; npm CLI >= 11.5.1):
+The full procedure — dispatch and approve commands, verifying the registry
+rather than the run list, the one-time bootstrap for a new package name, and the
+mistakes already made here — is in [`docs/publishing.md`](docs/publishing.md).
 
-```bash
-npm trust github @pngdeity/opencode-rtk \
-  --file publish.yml --repo pngdeity/opencode-rtk --allow-stage-publish
-```
+**Tags are not the trigger.** A tag ruleset named `release-gating` blocks tag
+creation, update, and deletion for everyone with no bypass actor, so tagging
+would require granting a bypass to the very action the ruleset forbids. `main`
+also refuses force-pushes and deletion. Both exist because anyone with
+repository write access can otherwise trigger a publish.
 
-The workflow filename, repo, and `repository.url` in `package.json` must match
-exactly — a mismatch surfaces as `ENEEDAUTH`. A new trusted-publisher
-configuration expires unless it completes a successful publish within two days.
-Then, on the package's npm settings, require 2FA and disallow tokens, so the
-direct `npm publish` route cannot be used at all.
-
-**Releasing.**
-
-```bash
-# bump "version" in package.json, commit, then tag that commit
-git tag vX.Y.Z && git push origin vX.Y.Z
-npm stage list                      # find the stage id (interactive auth + 2FA)
-npm stage approve <stage-id>
-```
-
-`npm stage list|view|approve|reject` cannot use OIDC, so they run locally with an
-authenticated login. Provenance is attached automatically once publishing goes
-through OIDC on a public repo; a tarball published directly by `npm publish` has
-no attestation.
-
-**Tags are gated.** A tag ruleset named `release-gating` blocks creation, update,
-and deletion for everyone with no bypass actor, so the tag push above needs a
-maintainer to grant it deliberately (repository settings → rules → the ruleset's
-bypass list). `main` also refuses force-pushes and deletion. Both exist because
-anyone with repository write access can otherwise trigger a publish.
+**A release does not update any installation.** The package is pinned by version
+wherever it is consumed, so bump the pin and re-install after publishing.
 
 ## Development
 
