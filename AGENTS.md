@@ -20,6 +20,9 @@ What lives where:
   earns a record and how to name one.
 - `scripts/audit.py` checks that this repository still has the files the
   template assumes. Run it after moving anything at the root.
+- `docs/publishing.md` is the release runbook and the record of what went wrong
+  getting here. Read it before touching `package.json`'s version or
+  `.github/workflows/publish.yml`.
 
 ## Commands
 
@@ -97,3 +100,26 @@ issue or task reference when one exists.
 ## Conventions
 
 - Long-form decisions and design notes go in `docs/`.
+
+## Releasing
+
+Releases are dispatched from `main`; tags cannot be created here, because the
+`release-gating` ruleset blocks tag creation with no bypass actors. The workflow
+filename, the `npm-publish` environment name, and the repository name must all
+agree with the trusted publisher configured on npm.
+
+After any release, the local installation does not update itself. The config
+root pins `@pngdeity/opencode-rtk` to a registry version in
+`~/.config/opencode/package.json`; bump that pin and re-install before the two
+can agree, or the running server keeps loading the old copy silently.
+
+Two rules that cost real time to learn, because the failure looks like
+something else: **bump the version past what npm already has** (npm refuses to
+publish over an existing version, and the workflow then fails after passing
+biome and the tests), and **never re-add `--provenance` or
+`publishConfig.provenance: true`** (attestation is automatic under trusted
+publishing; the local override makes a field publish abort).
+
+Procedure, the bootstrapping sequence for a new package name, the terminal
+recipe for npm's browser flows, and the full list of mistakes already made:
+`docs/publishing.md`.
