@@ -23,7 +23,7 @@
 
 import type { Context, PanelInput } from "@opencode/plugin/tui";
 import { Plugin, usePlugin } from "@opencode/plugin/tui";
-import { Show, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createSignal, onMount } from "solid-js";
 import { readGain } from "./src/read";
 import type { Role, ThemeTokens } from "./src/theme";
 import { rateRole, roleColor } from "./src/theme";
@@ -113,6 +113,12 @@ export default Plugin.define({
       timers.push(setTimeout(tick, delay));
     }
     const interval = setInterval(tick, POLL_MS);
+    // The age labels tick every second, and it is one clock for every surface.
+    // Started from `setup` rather than from a render function: a render runs on
+    // each repaint, and a timer registered there is a new interval per paint.
+    const second = setInterval(() => {
+      if (!stopped) setNow(Date.now());
+    }, 1000);
 
     const tone = (t: ThemeTokens, role: Role) => roleColor(t, role);
 
@@ -146,15 +152,6 @@ export default Plugin.define({
       return value ? formatAge(now() - value.at) : "—";
     };
 
-    const useSecond = () => {
-      onMount(() => {
-        const second = setInterval(() => {
-          if (!stopped) setNow(Date.now());
-        }, 1000);
-        onCleanup(() => clearInterval(second));
-      });
-    };
-
     const footerLabel = (scope: Scope) => {
       const current = reading(scope);
       if (current) return footerText(current, now());
@@ -175,13 +172,12 @@ export default Plugin.define({
       ctx.ui.slot({
         append: "prompt.footer.status",
         render: () => {
-          useSecond();
           return (
-            <text>
+            <box flexDirection="row" gap={2} minWidth={0}>
               {scopes.map((scope) => (
-                <span style={{ fg: tone(ctx.theme, footerRole(scope)) }}>{footerLabel(scope)}</span>
+                <text fg={tone(ctx.theme, footerRole(scope))}>{footerLabel(scope)}</text>
               ))}
-            </text>
+            </box>
           );
         },
       });
@@ -191,7 +187,6 @@ export default Plugin.define({
       ctx.ui.slot({
         append: "sidebar.content",
         render: () => {
-          useSecond();
           return (
             <box flexDirection="column" minWidth={0}>
               {scopes.map((scope) => (
@@ -205,12 +200,10 @@ export default Plugin.define({
                     <text fg={tone(ctx.theme, "bad")}>{failure(scope)}</text>
                   </Show>
                   {rows(scope).map((row) => (
-                    <text>
-                      <span style={{ fg: tone(ctx.theme, "muted") }}>{row.label.padEnd(9)}</span>
-                      <span style={{ fg: tone(ctx.theme, "text") }}>
-                        {row.value.padStart(row.width)}
-                      </span>
-                    </text>
+                    <box flexDirection="row" minWidth={0}>
+                      <text fg={tone(ctx.theme, "muted")}>{row.label.padEnd(9)}</text>
+                      <text fg={tone(ctx.theme, "text")}>{row.value.padStart(row.width)}</text>
+                    </box>
                   ))}
                   <Show when={bar(scope)}>
                     <text fg={tone(ctx.theme, "text")}>{bar(scope)}</text>
@@ -223,7 +216,7 @@ export default Plugin.define({
       });
     }
 
-    function GainPanel(props: { panel: PanelInput }) {
+    function GainPanel() {
       const panelContext = usePlugin();
       const panelTone = (role: Role) => tone(panelContext.theme, role);
 
@@ -247,10 +240,10 @@ export default Plugin.define({
                 <text fg={panelTone("bad")}>{failure(scope)}</text>
               </Show>
               {details(scope).map((row) => (
-                <text>
-                  <span style={{ fg: panelTone("muted") }}>{row.label.padEnd(11)}</span>
-                  <span style={{ fg: panelTone("text") }}>{row.value}</span>
-                </text>
+                <box flexDirection="row" minWidth={0}>
+                  <text fg={panelTone("muted")}>{row.label.padEnd(11)}</text>
+                  <text fg={panelTone("text")}>{row.value}</text>
+                </box>
               ))}
             </box>
           ))}
@@ -258,9 +251,6 @@ export default Plugin.define({
             <text fg={panelTone("subtle")}>{`last ${SPARK_DAYS} days`}</text>
             <text fg={panelTone("text")}>{(spark() as { cells: string }).cells}</text>
           </Show>
-          <text fg={panelTone("subtle")}>
-            {`${props.panel.width} cols · ${props.panel.presentation}`}
-          </text>
         </box>
       );
     }
@@ -293,7 +283,7 @@ export default Plugin.define({
         append: "session.panel",
         render: (panelInput: PanelInput) => (
           <Show when={panelInput.name === PANEL_NAME}>
-            <GainPanel panel={panelInput} />
+            <GainPanel />
           </Show>
         ),
       });
@@ -303,6 +293,7 @@ export default Plugin.define({
       stopped = true;
       for (const timer of timers) clearTimeout(timer);
       clearInterval(interval);
+      clearInterval(second);
     };
   },
 });
